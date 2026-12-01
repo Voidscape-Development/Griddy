@@ -171,7 +171,7 @@ private:
 	Layout base() const
 	{
 		Layout b = *L;
-		b.aspectLock = b.mirror = b.safeFit = false;
+		b.aspectLock = b.mirror = b.mirrorV = b.safeFit = false;
 		return b;
 	}
 	QRectF content() const
@@ -250,7 +250,7 @@ private:
 		drawSlots(p, v, computeOnCanvas(base()), sel);
 		if (L->aspectLock || L->safeFit) {
 			Layout f = *L;
-			f.mirror = false;
+			f.mirror = f.mirrorV = false;
 			drawSlots(p, v, computeOnCanvas(f), -1, true);
 		}
 		drawSafeZone(p, v, *L);
@@ -550,7 +550,8 @@ class EditorDialog : public QDialog {
 	QSlider *gap = nullptr, *margin = nullptr;
 	QSpinBox *order = spin(1, "");
 	QToolButton *lock = toggle("Aspect lock", "Keep each slot's locked aspect ratio"),
-		    *mirror = toggle("Mirror", "Flip the layout left/right");
+		    *mirror = toggle("Mirror ⇆", "Flip the layout left/right"),
+		    *mirrorV = toggle("Mirror ⇅", "Flip the layout top/bottom");
 	QCheckBox *safeFit = new QCheckBox("Keep slots inside safe zone");
 	QTabWidget *tabs = new QTabWidget;
 	QWidget *bar = new QWidget, *layoutTab = new QWidget, *slotTab = new QWidget, *slotBox = new QWidget;
@@ -619,6 +620,7 @@ class EditorDialog : public QDialog {
 			margin->setValue(L->margin);
 			lock->setChecked(L->aspectLock);
 			mirror->setChecked(L->mirror);
+			mirrorV->setChecked(L->mirrorV);
 			safe->setCurrentIndex(L->safeZone);
 			safeFit->setChecked(L->safeFit);
 			help->setText(
@@ -716,6 +718,7 @@ public:
 		auto *toggles = new QHBoxLayout;
 		toggles->addWidget(lock);
 		toggles->addWidget(mirror);
+		toggles->addWidget(mirrorV);
 		toggles->addStretch();
 		auto *lf = new QFormLayout(layoutTab);
 		// Groups are just labels on layouts: "New…" moves this layout into a new group, Rename renames it for all.
@@ -831,6 +834,8 @@ public:
 			edit([this](Layout &L) { L.aspectLock = lock->isChecked(); }));
 		connect(mirror, &QToolButton::toggled, this,
 			edit([this](Layout &L) { L.mirror = mirror->isChecked(); }));
+		connect(mirrorV, &QToolButton::toggled, this,
+			edit([this](Layout &L) { L.mirrorV = mirrorV->isChecked(); }));
 		connect(&orient->group, &QButtonGroup::idClicked, this,
 			edit([this](Layout &L) { L.orient = orient->index(); }));
 		connect(safe, &QComboBox::currentIndexChanged, this,
@@ -886,6 +891,13 @@ public:
 				layouts().removeAt(i);
 				reload(std::min(i, int(layouts().size()) - 1));
 			}
+		});
+		connect(menu->addAction("Add Missing Presets"), &QAction::triggered, this, [this] {
+			for (const auto &b : builtinLayouts())
+				if (std::none_of(layouts().begin(), layouts().end(),
+						 [&](auto &x) { return x.name == b.name; }))
+					layouts() += b;
+			reload(list->current());
 		});
 		connect(menu->addAction("Reset to Built-in Presets…"), &QAction::triggered, this, [this] {
 			if (QMessageBox::question(this, "Griddy", "Replace all layouts with the built-in presets?") ==
@@ -999,11 +1011,14 @@ class GriddyDock : public QWidget {
 	QComboBox *safe = safeZoneBox();
 	QSlider *gap = nullptr, *margin = nullptr, *pct = nullptr;
 	QToolButton *lock = toggle("Lock", "Aspect lock: keep each source's aspect ratio; the group is centered"),
-		    *mirror = toggle("Mirror", "Flip the layout left/right");
+		    *mirror = toggle("⇆", "Mirror: flip the layout left/right"),
+		    *mirrorV = toggle("⇅", "Mirror: flip the layout top/bottom");
 	QCheckBox *safeFit = new QCheckBox("Keep inside");
 	QFormLayout *slotForm = new QFormLayout, *params = new QFormLayout;
 	QBoxLayout *body = new QBoxLayout(QBoxLayout::TopToBottom); // preview + slots, side by side when wide
 	QWidget *pctRow = nullptr;
+	QSplitter *split = new QSplitter(Qt::Vertical); // gallery | details; side by side when the dock is wide
+	QScrollArea *scroll = new QScrollArea;
 	QPushButton *apply = new QPushButton("Apply");
 	QVector<QComboBox *> pickers;
 	int selCount = -1;
@@ -1042,6 +1057,7 @@ class GriddyDock : public QWidget {
 			pct->setValue(std::max(5, L->mainPct()));
 			lock->setChecked(L->aspectLock);
 			mirror->setChecked(L->mirror);
+			mirrorV->setChecked(L->mirrorV);
 			safe->setCurrentIndex(L->safeZone);
 			safeFit->setChecked(L->safeFit);
 		}
@@ -1091,8 +1107,8 @@ public:
 		search->setPlaceholderText("Search layouts");
 		search->setClearButtonEnabled(true);
 		canvasBox->setToolTip("Canvas to arrange, e.g. a Vertical Canvas. Only matching layouts are listed.");
-		canvasBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-		canvasBox->setMinimumContentsLength(8);
+		canvasBox->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+		canvasBox->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 		safeFit->setToolTip("Keep slots out of the area covered by the app's UI");
 		title->setStyleSheet("font-size: 13px; font-weight: 600;");
 		title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -1117,7 +1133,7 @@ public:
 		adjust->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 		// One control height across the dock.
 		for (QWidget *w : std::initializer_list<QWidget *>{canvasBox, search, refresh, safe, lock, mirror,
-								   editBtn, rotate, apply})
+								   mirrorV, editBtn, rotate, apply})
 			w->setFixedHeight(28);
 		refresh->setFixedWidth(28);
 
@@ -1151,6 +1167,7 @@ public:
 		head->addWidget(title, 1);
 		head->addWidget(lock);
 		head->addWidget(mirror);
+		head->addWidget(mirrorV);
 		head->addWidget(editBtn);
 		body->setSpacing(8);
 		body->addWidget(preview, 1, Qt::AlignTop);
@@ -1169,13 +1186,12 @@ public:
 		dl->addWidget(adjust);
 		dl->addWidget(settings);
 		dl->addStretch();
-		auto *scroll = new QScrollArea;
 		scroll->setWidget(details);
 		scroll->setWidgetResizable(true);
 		scroll->setMinimumHeight(64);
+		scroll->installEventFilter(this);
 
 		// Gallery and details share the height through a splitter, so the dock fits any size.
-		auto *split = new QSplitter(Qt::Vertical);
 		split->addWidget(list);
 		split->addWidget(scroll);
 		split->setChildrenCollapsible(false);
@@ -1195,8 +1211,8 @@ public:
 		root->addLayout(actions);
 		root->addWidget(status);
 
-		connect(split, &QSplitter::splitterMoved, this, [split, cfg] {
-			config_set_string(cfg, "Griddy", "Split", split->saveState().toBase64().constData());
+		connect(split, &QSplitter::splitterMoved, this, [this, cfg] {
+			config_set_string(cfg, "Griddy", splitKey(), split->saveState().toBase64().constData());
 		});
 		connect(adjust, &QToolButton::toggled, this, [adjust, settings, cfg](bool on) {
 			settings->setVisible(on);
@@ -1233,6 +1249,8 @@ public:
 			edit([this](Layout &L) { L.aspectLock = lock->isChecked(); }));
 		connect(mirror, &QToolButton::toggled, this,
 			edit([this](Layout &L) { L.mirror = mirror->isChecked(); }));
+		connect(mirrorV, &QToolButton::toggled, this,
+			edit([this](Layout &L) { L.mirrorV = mirrorV->isChecked(); }));
 		connect(safe, &QComboBox::currentIndexChanged, this,
 			edit([this](Layout &L) { L.safeZone = safe->currentIndex(); }));
 		connect(safeFit, &QCheckBox::toggled, this,
@@ -1411,11 +1429,27 @@ public:
 	}
 
 protected:
+	const char *splitKey() const { return split->orientation() == Qt::Horizontal ? "SplitWide" : "Split"; }
 	void resizeEvent(QResizeEvent *e) override
 	{
 		QWidget::resizeEvent(e);
-		body->setDirection(width() >= 460 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+		// Much wider than tall: gallery on the left, details on the right, each with its own remembered sizes.
+		const auto o = width() >= 600 && width() > 1.4 * height() ? Qt::Horizontal : Qt::Vertical;
+		if (o != split->orientation()) {
+			split->setOrientation(o);
+			if (!split->restoreState(QByteArray::fromBase64(
+				    config_get_string(obs_frontend_get_user_config(), "Griddy", splitKey()))))
+				split->setSizes(o == Qt::Horizontal ? QList<int>{1, 1} : QList<int>{240, 360});
+			split->setOrientation(o);
+		}
 		elide();
+	}
+	bool eventFilter(QObject *o, QEvent *e) override
+	{
+		if (o == scroll &&
+		    e->type() == QEvent::Resize) // preview beside the slot pickers when the details are wide
+			body->setDirection(scroll->width() >= 460 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+		return false;
 	}
 };
 
