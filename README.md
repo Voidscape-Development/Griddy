@@ -32,7 +32,7 @@ One-click source layouts for OBS Studio. Podcasts, eSports, and custom grids are
   - **Per-slot options:** fit mode (crop to fill, fit inside, stretch), locked aspect ratio, and slot order.
   - **More** menu: import/export layouts as JSON, delete a layout, add any built-in presets you don't have yet, or reset to the built-in presets.
 - Applying a layout is **one-shot and undoable** (Ctrl+Z). It sets the item's position and bounding box, so the items stay normal OBS sources you can tweak afterwards. Existing crops are kept.
-- In Studio Mode, layouts apply to the preview scene. On other canvases they apply to that canvas's active scene; press **Refresh** after switching scenes there.
+- In Studio Mode, layouts apply to the preview scene. On other canvases they apply to that canvas's active scene. The source pickers update on their own when sources are added, removed or renamed, or the target scene changes.
 - Already have a saved `layouts.json`? Use **More → Add Missing Presets** in the editor to get the newest presets while keeping your own layouts.
 
 ### How aspect lock works

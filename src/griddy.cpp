@@ -1021,6 +1021,7 @@ class GriddyDock : public QWidget {
 	QScrollArea *scroll = new QScrollArea;
 	QPushButton *apply = new QPushButton("Apply");
 	QVector<QComboBox *> pickers;
+	QString itemSig; // target scene + its items, to spot additions, removals, renames and scene switches
 	int selCount = -1;
 	bool loading = false;
 
@@ -1120,7 +1121,7 @@ public:
 		auto *refresh = new QToolButton, *editBtn = new QToolButton, *rotate = new QToolButton,
 		     *adjust = new QToolButton;
 		refresh->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
-		refresh->setToolTip("Reload the canvases and the scene's sources");
+		refresh->setToolTip("Reload the canvases (sources update on their own)");
 		editBtn->setText("Edit…");
 		editBtn->setToolTip("Open this layout in the Layout Editor");
 		editBtn->setAutoRaise(true);
@@ -1281,8 +1282,20 @@ public:
 		});
 		auto *timer = new QTimer(this);
 		connect(timer, &QTimer::timeout, this, [this] {
-			if (isVisible())
-				updateHint();
+			if (!isVisible())
+				return;
+			updateHint();
+			QString sig;
+			if (obs_source_t *s = targetScene()) {
+				sig = obs_source_get_name(s);
+				obs_source_release(s);
+			}
+			for (const auto &it : sceneItems())
+				sig += QString("\n%1 %2").arg(it.id).arg(it.name);
+			if (sig != itemSig) {
+				itemSig = sig;
+				refreshPickers();
+			}
 		});
 		timer->start(500);
 
