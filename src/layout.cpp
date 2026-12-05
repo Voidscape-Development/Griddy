@@ -241,15 +241,29 @@ QVector<Layout> builtinLayouts()
 	auto s = [](double x, double y, double w = 1, double h = 1, double a = 16.0 / 9) {
 		return Slot{QRectF(x, y, w, h), FitCrop, a};
 	};
-	QVector<Slot> grid3x3, lShape{s(1, 0, 2, 2)}; // small sources left of and below the main
-	for (int i = 0; i < 9; i++)
-		grid3x3 += s(i % 3, i / 3);
+	auto in = [](Slot x) {
+		return x.fit = FitInside, x;
+	};
+	auto cells = [&](int c, int r, double a = 16.0 / 9) { // c x r grid, row by row
+		QVector<Slot> v;
+		for (int i = 0; i < c * r; i++)
+			v += s(i % c, i / c, 1, 1, a);
+		return v;
+	};
+	auto vs = [&](const char *n, int k) { // main between two columns of k cams
+		QVector<Slot> v{s(1, 0, 1, k)};
+		for (int c : {0, 2})
+			for (int i = 0; i < k; i++)
+				v += s(c, i, 1, 1, 0);
+		return g(n, {1, 3, 1}, QVector<double>(k, 1), v);
+	};
+	QVector<Slot> lShape{s(1, 0, 2, 2)}; // small sources left of and below the main
 	for (QPoint p : {QPoint(0, 0), QPoint(0, 1), QPoint(0, 2), QPoint(1, 2), QPoint(2, 2)})
 		lShape += s(p.x(), p.y());
 	QVector<Layout> v;
-	auto add = [&](const QString &group, QVector<Layout> ls) {
+	auto add = [&](const QString &group, QVector<Layout> ls, int o = Landscape) {
 		for (Layout &L : ls)
-			L.group = group, L.orient = group == "Portrait" ? Portrait : Landscape, v += L;
+			L.group = group, L.orient = o, v += L;
 	};
 	add("Podcast",
 	    {
@@ -258,10 +272,23 @@ QVector<Layout> builtinLayouts()
 		    g("Four Across", {1, 1, 1, 1}, {1}, {s(0, 0), s(1, 0), s(2, 0), s(3, 0)}),
 		    g("2x2 Grid", {1, 1}, {1, 1}, {s(0, 0), s(1, 0), s(0, 1), s(1, 1)}),
 		    g("2x3 Panel", {1, 1, 1}, {1, 1}, {s(0, 0), s(1, 0), s(2, 0), s(0, 1), s(1, 1), s(2, 1)}),
-		    g("3x3 Grid", {1, 1, 1}, {1, 1, 1}, grid3x3),
+		    g("3x3 Grid", {1, 1, 1}, {1, 1, 1}, cells(3, 3)),
+		    g("4x4 Grid", {1, 1, 1, 1}, {1, 1, 1, 1}, cells(4, 4)),
+		    g("Five Across", {1, 1, 1, 1, 1}, {1},
+		      {s(0, 0, 1, 1, 0.75), s(1, 0, 1, 1, 0.75), s(2, 0, 1, 1, 0.75), s(3, 0, 1, 1, 0.75),
+		       s(4, 0, 1, 1, 0.75)}),
+		    g("2 + 3 Rows (5)", {1, 1, 1, 1, 1, 1}, {1, 1},
+		      {s(1, 0, 2, 1), s(3, 0, 2, 1), s(0, 1, 2, 1), s(2, 1, 2, 1), s(4, 1, 2, 1)}),
+		    g("3 + 2 Rows (5)", {1, 1, 1, 1, 1, 1}, {1, 1},
+		      {s(0, 0, 2, 1), s(2, 0, 2, 1), s(4, 0, 2, 1), s(1, 1, 2, 1), s(3, 1, 2, 1)}),
+		    g("Round Table (6)", {1, 1, 1}, {1, 0.4, 1},
+		      {s(0, 0), s(1, 0), s(2, 0), s(0, 2), s(1, 2), s(2, 2)}),
 		    g("Pyramid (1 + 2)", {1, 1, 1, 1}, {1, 1}, {s(1, 0, 2, 1), s(0, 1, 2, 1), s(2, 1, 2, 1)}),
 		    f("Interview", {s(0, 0, 0.65, 1), s(0.65, 0, 0.35, 1)}),
 		    g("Talk Show", {1, 1.4, 1}, {1}, {s(1, 0), s(0, 0, 1, 1, 0), s(2, 0, 1, 1, 0)}),
+		    g("Host + 2 Guests", {1, 1}, {2, 1}, {s(0, 0, 2, 1), s(0, 1), s(1, 1)}),
+		    f("Debate", {s(0, 0, 0.38, 1, 0), s(0.62, 0, 0.38, 1, 0), s(0.38, 0.25, 0.24, 0.5)}),
+		    g("Co-Hosts + Guest", {1, 2}, {1, 1}, {s(1, 0, 1, 2), s(0, 0), s(0, 1)}),
 		    g("Host + 4 Guests", {2, 1, 1}, {1, 1}, {s(0, 0, 1, 2), s(1, 0), s(2, 0), s(1, 1), s(2, 1)}),
 	    });
 	add("eSports",
@@ -275,8 +302,22 @@ QVector<Layout> builtinLayouts()
 		    g("Main + Team Strip (5)", {1, 1, 1, 1, 1}, {4, 1},
 		      {s(0, 0, 5, 1), s(0, 1), s(1, 1), s(2, 1), s(3, 1), s(4, 1)}),
 		    g("Main + Flanking", {1, 3, 1}, {1}, {s(1, 0), s(0, 0, 1, 1, 0), s(2, 0, 1, 1, 0)}),
-		    g("Team vs Team (2v2)", {1, 3, 1}, {1, 1},
-		      {s(1, 0, 1, 2), s(0, 0, 1, 1, 0), s(0, 1, 1, 1, 0), s(2, 0, 1, 1, 0), s(2, 1, 1, 1, 0)}),
+		    vs("Team vs Team (2v2)", 2),
+		    vs("Team vs Team (3v3)", 3),
+		    g("Team vs Team (5v5)", {1, 1, 1, 1, 1}, {1, 4, 1},
+		      {s(0, 1, 5, 1), s(0, 0), s(1, 0), s(2, 0), s(3, 0), s(4, 0), s(0, 2), s(1, 2), s(2, 2), s(3, 2),
+		       s(4, 2)}),
+		    vs("Tournament Bracket (8)", 4),
+		    f("Main + Corner Cams (4)",
+		      {s(0, 0), s(0.02, 0.03, 0.2, 0.2), s(0.78, 0.03, 0.2, 0.2), s(0.02, 0.77, 0.2, 0.2),
+		       s(0.78, 0.77, 0.2, 0.2)},
+		      0),
+		    f("Main + Minimap", {s(0, 0), s(0.02, 0.04, 0.18, 0.32, 1)}, 0),
+		    g("Dual Game (Split Screen)", {1, 2, 1, 1, 2, 1}, {2, 1},
+		      {s(0, 0, 3, 1), s(3, 0, 3, 1), s(1, 1), s(4, 1)}),
+		    f("Quad Game", {s(0, 0, 0.5, 0.5), s(0.5, 0, 0.5, 0.5), s(0, 0.5, 0.5, 0.5), s(0.5, 0.5, 0.5, 0.5),
+				    s(0.4, 0.4, 0.2, 0.2)}),
+		    g("Caster Desk", {1, 1, 1, 1}, {3, 1}, {s(0, 0, 4, 1), s(0, 1), s(3, 1)}),
 		    g("L-Shape (1 + 5)", {1, 1, 1}, {1, 1, 1}, lShape),
 		    g("Versus", {1, 1, 1, 1}, {2, 1}, {s(0, 0, 2, 1), s(2, 0, 2, 1), s(0, 1), s(3, 1)}),
 	    });
@@ -288,7 +329,14 @@ QVector<Layout> builtinLayouts()
 		    f("Three Corner PiP",
 		      {s(0, 0), s(0.03, 0.7, 0.25, 0.25), s(0.72, 0.7, 0.25, 0.25), s(0.72, 0.05, 0.25, 0.25)}, 0),
 		    f("Split + Center PiP", {s(0, 0, 0.5, 1, 0), s(0.5, 0, 0.5, 1, 0), s(0.39, 0.68, 0.22, 0.28)}, 0),
+		    f("PiP Bottom Left", {s(0, 0), s(0.03, 0.7, 0.25, 0.25)}, 0),
+		    f("PiP Top Left", {s(0, 0), s(0.03, 0.05, 0.25, 0.25)}, 0),
 		    g("Screen + Facecam", {3, 1}, {1}, {s(0, 0), s(1, 0, 1, 1, 0)}),
+		    g("Screen + Facecam + Chat", {3, 1}, {1, 2}, {s(0, 0, 1, 2), s(1, 0), s(1, 1, 1, 1, 0)}),
+		    g("Screen + Cam Sidebar", {5, 1}, {1}, {in(s(0, 0, 1, 1, 0)), s(1, 0, 1, 1, 0)}),
+		    g("Slides + Speaker", {3, 1}, {1}, {s(0, 0, 1, 1, 4.0 / 3), s(1, 0, 1, 1, 0)}),
+		    g("Reaction", {3, 2}, {1}, {s(0, 0), s(1, 0, 1, 1, 0)}),
+		    f("Lower Third Cam", {s(0, 0), s(0.2, 0.76, 0.6, 0.2, 0)}, 0),
 	    });
 	add("Portrait",
 	    {
@@ -303,6 +351,30 @@ QVector<Layout> builtinLayouts()
 		      {s(0, 0, 1, 1, 0), s(1, 0, 1, 1, 0), s(0, 1, 1, 1, 0), s(1, 1, 1, 1, 0)}),
 		    f("Vertical: Cam + Game PiP", {s(0, 0, 1, 1, 0), s(0.05, 0.06, 0.9, 0.3)}, 0),
 		    f("Vertical: Game + Cam PiP", {s(0, 0, 1, 1, 0), s(0.05, 0.06, 0.42, 0.24, 0)}, 0),
+		    g("Vertical: Cam + Game + Chat", {1}, {1, 1, 1}, {s(0, 1), s(0, 0, 1, 1, 0), s(0, 2, 1, 1, 0)}),
+		    g("Vertical: Game + Three Cams", {1, 1, 1}, {1, 2},
+		      {s(0, 0, 3, 1), s(0, 1, 1, 1, 0), s(1, 1, 1, 1, 0), s(2, 1, 1, 1, 0)}),
+		    g("Vertical: 3x3 Grid", {1, 1, 1}, {1, 1, 1}, cells(3, 3, 0)),
+		    f("Vertical: Duet + PiP", {s(0, 0, 1, 0.5, 0), s(0, 0.5, 1, 0.5, 0), s(0.3, 0.42, 0.4, 0.16)}),
+		    f("Vertical: Game + Floating Cam", {s(0, 0, 1, 1, 0), s(0.25, 0.55, 0.5, 0.18)}, 0),
+	    },
+	    Portrait);
+	add("Square",
+	    {
+		    g("Square: 2x2 Grid", {1, 1}, {1, 1}, cells(2, 2, 0)),
+		    g("Square: Main + Strip", {1, 1, 1}, {3, 1},
+		      {s(0, 0, 3, 1, 0), s(0, 1, 1, 1, 0), s(1, 1, 1, 1, 0), s(2, 1, 1, 1, 0)}),
+	    },
+	    AnyOrient);
+	add("Ultrawide",
+	    {
+		    g("Ultrawide: Three Panels", {1, 1, 1}, {1}, cells(3, 1, 0)),
+		    g("Ultrawide: Game + Side Columns", {1, 5, 1}, {1}, {s(1, 0), s(0, 0, 1, 1, 0), s(2, 0, 1, 1, 0)}),
+	    });
+	add("Starting Soon / BRB",
+	    {
+		    f("Starting Soon", {s(0.3, 0.2, 0.4, 0.45), in(s(0.35, 0.7, 0.3, 0.12, 0))}, 0),
+		    f("Be Right Back", {s(0, 0, 1, 1, 0), in(s(0.2, 0.35, 0.6, 0.3, 0))}, 0),
 	    });
 	return v;
 }
