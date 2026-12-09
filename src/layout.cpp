@@ -2,6 +2,7 @@
 #include <obs-module.h>
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -197,7 +198,7 @@ QJsonObject Layout::toJson() const
 	return {{"name", name},          {"group", group},     {"grid", grid},     {"cols", toArray(cols)},
 		{"rows", toArray(rows)}, {"gap", gap},         {"margin", margin}, {"aspectLock", aspectLock},
 		{"mirror", mirror},      {"mirrorV", mirrorV}, {"orient", orient}, {"safeZone", safeZone},
-		{"safeFit", safeFit},    {"slots", s}};
+		{"safeFit", safeFit},    {"style", style},     {"slots", s}};
 }
 
 Layout Layout::fromJson(const QJsonObject &o)
@@ -218,6 +219,7 @@ Layout Layout::fromJson(const QJsonObject &o)
 	L.orient = qBound(0, o["orient"].toInt(), 2);
 	L.safeZone = qBound(0, o["safeZone"].toInt(), int(kSafeZones.size()) - 1);
 	L.safeFit = o["safeFit"].toBool(false);
+	L.style = o["style"].toString();
 	for (const QJsonValue v : o["slots"].toArray()) {
 		const auto j = v.toObject();
 		L.slots += {QRectF(j["x"].toDouble(), j["y"].toDouble(), j["w"].toDouble(), j["h"].toDouble()),
@@ -376,6 +378,17 @@ QVector<Layout> builtinLayouts()
 		    f("Starting Soon", {s(0.3, 0.2, 0.4, 0.45), in(s(0.35, 0.7, 0.3, 0.12, 0))}, 0),
 		    f("Be Right Back", {s(0, 0, 1, 1, 0), in(s(0.2, 0.35, 0.6, 0.3, 0))}, 0),
 	    });
+	// Default Spectrum looks (only used when Spectrum is installed).
+	const QHash<QString, QString> looks{{"Side by Side", "Rounded"},
+					    {"2x2 Grid", "Rounded"},
+					    {"Interview", "Card"},
+					    {"Talk Show", "Card"},
+					    {"Picture in Picture", "Rounded + Border"},
+					    {"Screen + Facecam", "Rounded + Border"},
+					    {"Versus", "Neon"},
+					    {"Team vs Team (2v2)", "Neon"}};
+	for (Layout &L : v)
+		L.style = looks.value(L.name);
 	return v;
 }
 

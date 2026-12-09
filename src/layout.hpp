@@ -29,6 +29,7 @@ struct Layout {
 	bool aspectLock = true, mirror = false, mirrorV = false; // mirror: left/right, mirrorV: top/bottom
 	int orient = AnyOrient, safeZone = 0;
 	bool safeFit = false; // keep slots inside the safe zone
+	QString style;        // Spectrum look applied to the slots (see kStyles), empty = none
 
 	QRectF safeRect(double W, double H) const;
 	bool fits(double W, double H) const { return orient == AnyOrient || (orient == Portrait) == (H > W); }
