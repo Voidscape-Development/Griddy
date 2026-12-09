@@ -1121,7 +1121,7 @@ class GriddyDock : public QWidget {
 	QLabel *title = new QLabel, *status = new QLabel;
 	QString titleText, applyText; // full texts; the widgets show them elided
 	Preview *preview = new Preview;
-	QComboBox *safe = safeZoneBox(), *style = new QComboBox;
+	QComboBox *safe = safeZoneBox(), *styleBox = new QComboBox;
 	QSlider *gap = nullptr, *margin = nullptr, *pct = nullptr;
 	QToolButton *lock = toggle("Lock", "Aspect lock: keep each source's aspect ratio; the group is centered"),
 		    *mirror = toggle("⇆", "Mirror: flip the layout left/right"),
@@ -1174,8 +1174,8 @@ class GriddyDock : public QWidget {
 			mirrorV->setChecked(L->mirrorV);
 			safe->setCurrentIndex(L->safeZone);
 			safeFit->setChecked(L->safeFit);
-			params->setRowVisible(style, hasSpectrum());
-			style->setCurrentText(L->style.isEmpty() ? "None" : L->style);
+			params->setRowVisible(styleBox, hasSpectrum());
+			styleBox->setCurrentText(L->style.isEmpty() ? "None" : L->style);
 		}
 		loading = false;
 	}
@@ -1248,7 +1248,7 @@ public:
 		adjust->setAutoRaise(true);
 		adjust->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 		// One control height across the dock.
-		for (QWidget *w : std::initializer_list<QWidget *>{canvasBox, search, refresh, safe, style, lock,
+		for (QWidget *w : std::initializer_list<QWidget *>{canvasBox, search, refresh, safe, styleBox, lock,
 								   mirror, mirrorV, editBtn, rotate, apply})
 			w->setFixedHeight(28);
 		refresh->setFixedWidth(28);
@@ -1268,10 +1268,10 @@ public:
 		safeRow->addWidget(safeFit);
 		params->addRow("Safe zone", safeRow);
 		for (const Style &x : kStyles)
-			style->addItem(x.name);
-		style->setToolTip("Spectrum look added to each slot as filters when applying (rounded corners, "
-				  "border, glow, shadow)");
-		params->addRow("Style", style);
+			styleBox->addItem(x.name);
+		styleBox->setToolTip("Spectrum look added to each slot as filters when applying (rounded corners, "
+				     "border, glow, shadow)");
+		params->addRow("Style", styleBox);
 		auto *settings = new QWidget;
 		settings->setLayout(params);
 
@@ -1376,8 +1376,8 @@ public:
 			edit([this](Layout &L) { L.safeZone = safe->currentIndex(); }));
 		connect(safeFit, &QCheckBox::toggled, this,
 			edit([this](Layout &L) { L.safeFit = safeFit->isChecked(); }));
-		connect(style, &QComboBox::currentIndexChanged, this, edit([this](Layout &L) {
-				L.style = style->currentIndex() ? style->currentText() : QString();
+		connect(styleBox, &QComboBox::currentIndexChanged, this, edit([this](Layout &L) {
+				L.style = styleBox->currentIndex() ? styleBox->currentText() : QString();
 			}));
 		connect(canvasBox, &QComboBox::activated, this, [this](int i) {
 			g_canvasName = canvasNames.value(i);
