@@ -18,6 +18,7 @@ struct Slot {
 	QRectF r;          // grid: cell x, y, column span, row span | free: normalized 0..1 rect
 	int fit = FitCrop; // how the source fills the slot
 	double aspect = 0; // locked width/height ratio, 0 = unlocked
+	int shape = 0;     // Spectrum mask: 0 = style's rectangle, 1 = circle, 2 = oval
 };
 
 struct Layout {
@@ -28,8 +29,11 @@ struct Layout {
 	int gap = 10, margin = 0;
 	bool aspectLock = true, mirror = false, mirrorV = false; // mirror: left/right, mirrorV: top/bottom
 	int orient = AnyOrient, safeZone = 0;
-	bool safeFit = false; // keep slots inside the safe zone
-	QString style;        // Spectrum look applied to the slots (see kStyles), empty = none
+	bool safeFit = false;  // keep slots inside the safe zone
+	QString style;         // Spectrum look applied to the slots (see kStyles), empty = none
+	QString color, color2; // style accent ("#rrggbb", empty = style's own); color2 = gradient to it
+	int background = 0;    // Spectrum backdrop: 0 = none, 1 = gradient, 2 = blurred main source
+	int motion = 0;        // Spectrum Motion preset (see kMotions), 0 = still
 
 	QRectF safeRect(double W, double H) const;
 	bool fits(double W, double H) const { return orient == AnyOrient || (orient == Portrait) == (H > W); }
