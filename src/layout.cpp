@@ -193,12 +193,27 @@ QJsonObject Layout::toJson() const
 {
 	QJsonArray s;
 	for (const Slot &x : slots)
-		s += QJsonObject{{"x", x.r.x()},      {"y", x.r.y()}, {"w", x.r.width()},
-				 {"h", x.r.height()}, {"fit", x.fit}, {"aspect", x.aspect}};
-	return {{"name", name},          {"group", group},     {"grid", grid},     {"cols", toArray(cols)},
-		{"rows", toArray(rows)}, {"gap", gap},         {"margin", margin}, {"aspectLock", aspectLock},
-		{"mirror", mirror},      {"mirrorV", mirrorV}, {"orient", orient}, {"safeZone", safeZone},
-		{"safeFit", safeFit},    {"style", style},     {"slots", s}};
+		s += QJsonObject{{"x", x.r.x()}, {"y", x.r.y()},       {"w", x.r.width()}, {"h", x.r.height()},
+				 {"fit", x.fit}, {"aspect", x.aspect}, {"shape", x.shape}};
+	return {{"name", name},
+		{"group", group},
+		{"grid", grid},
+		{"cols", toArray(cols)},
+		{"rows", toArray(rows)},
+		{"gap", gap},
+		{"margin", margin},
+		{"aspectLock", aspectLock},
+		{"mirror", mirror},
+		{"mirrorV", mirrorV},
+		{"orient", orient},
+		{"safeZone", safeZone},
+		{"safeFit", safeFit},
+		{"style", style},
+		{"color", color},
+		{"color2", color2},
+		{"background", background},
+		{"motion", motion},
+		{"slots", s}};
 }
 
 Layout Layout::fromJson(const QJsonObject &o)
@@ -220,10 +235,14 @@ Layout Layout::fromJson(const QJsonObject &o)
 	L.safeZone = qBound(0, o["safeZone"].toInt(), int(kSafeZones.size()) - 1);
 	L.safeFit = o["safeFit"].toBool(false);
 	L.style = o["style"].toString();
+	L.color = o["color"].toString();
+	L.color2 = o["color2"].toString();
+	L.background = qBound(0, o["background"].toInt(), 2);
+	L.motion = qBound(0, o["motion"].toInt(), 4);
 	for (const QJsonValue v : o["slots"].toArray()) {
 		const auto j = v.toObject();
 		L.slots += {QRectF(j["x"].toDouble(), j["y"].toDouble(), j["w"].toDouble(), j["h"].toDouble()),
-			    qBound(0, j["fit"].toInt(), 2), j["aspect"].toDouble()};
+			    qBound(0, j["fit"].toInt(), 2), j["aspect"].toDouble(), qBound(0, j["shape"].toInt(), 2)};
 	}
 	return L;
 }

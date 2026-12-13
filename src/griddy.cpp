@@ -90,26 +90,42 @@ static void drawSafeZone(QPainter &p, const View &v, const Layout &L)
 	p.drawRect(safe);
 }
 
+static bool has(const char *id) // a Spectrum part is installed (older versions lack some)
+{
+	return obs_source_get_display_name(id) != nullptr;
+}
+static bool hasSpectrum()
+{
+	return has("spectrum_mask_filter");
+}
+
 static const QColor kColors[] = {0x4c8bf5, 0xf59e0b, 0x10b981, 0xec4899, 0x8b5cf6, 0x06b6d4}; // per slot
 
 // Slots numbered from 1; `labels` adds a second line (e.g. the source name) under each number.
-static void drawSlots(QPainter &p, const View &v, const QVector<QRectF> &rects, int sel = -1, bool outline = false,
+static void drawSlots(QPainter &p, const View &v, const Layout &L, int sel = -1, bool outline = false,
 		      const QStringList &labels = {})
 {
 	p.setRenderHint(QPainter::Antialiasing);
+	const auto rects = computeOnCanvas(L);
+	auto draw = [&](const QRectF &q, int shape) { // circle: the largest that fits, oval: the whole slot
+		const double d = std::min(q.width(), q.height());
+		shape == 1   ? p.drawEllipse(QRectF(q.center() - QPointF(d, d) / 2, QSizeF(d, d)))
+		: shape == 2 ? p.drawEllipse(q)
+			     : p.drawRect(q);
+	};
 	for (int i = 0; i < rects.size(); i++) {
 		const QRectF q = v.map(rects[i]);
 		if (outline) {
 			p.setPen(QPen(Qt::white, 1, Qt::DashLine));
 			p.setBrush(Qt::NoBrush);
-			p.drawRect(q);
+			draw(q, L.slots[i].shape);
 			continue;
 		}
 		QColor c = kColors[i % 6];
 		p.setPen(QPen(i == sel ? Qt::white : c.lighter(130), i == sel ? 2.5 : 1));
 		c.setAlpha(170);
 		p.setBrush(c);
-		p.drawRect(q);
+		draw(q, L.slots[i].shape);
 		const QString label = labels.value(i);
 		QFont f = p.font();
 		f.setPixelSize(qBound(8, int(q.height() * (label.isEmpty() ? 0.35 : 0.16)), label.isEmpty() ? 32 : 14));
@@ -133,7 +149,7 @@ static QIcon layoutIcon(const Layout &L)
 		QPainter p(&pm);
 		const View v(pm.rect(), c);
 		p.fillRect(v.canvas, QColor(30, 30, 36));
-		drawSlots(p, v, computeOnCanvas(L));
+		drawSlots(p, v, L);
 		drawSafeZone(p, v, L);
 	}
 	return pm;
@@ -248,11 +264,11 @@ private:
 					   QPointF(c.right(), c.top() + frac(L->rows, i) * c.height()));
 			p.drawRect(c);
 		}
-		drawSlots(p, v, computeOnCanvas(base()), sel);
+		drawSlots(p, v, base(), sel);
 		if (L->aspectLock || L->safeFit) {
 			Layout f = *L;
 			f.mirror = f.mirrorV = false;
-			drawSlots(p, v, computeOnCanvas(f), -1, true);
+			drawSlots(p, v, f, -1, true);
 		}
 		drawSafeZone(p, v, *L);
 		if (mode == Cells && moved) {
@@ -547,7 +563,8 @@ class EditorDialog : public QDialog {
 	QLineEdit *name = new QLineEdit, *cols = new QLineEdit, *rows = new QLineEdit, *filter = new QLineEdit;
 	QComboBox *group = new QComboBox, *safe = safeZoneBox(), *aspect = new QComboBox;
 	Segmented *mode = new Segmented({"Grid", "Free"}), *orient = new Segmented({"Any", "Landscape", "Portrait"}),
-		  *fit = new Segmented({"Crop to fill", "Fit inside", "Stretch"});
+		  *fit = new Segmented({"Crop to fill", "Fit inside", "Stretch"}),
+		  *shape = new Segmented({"Style", "Circle", "Oval"});
 	QSlider *gap = nullptr, *margin = nullptr;
 	QSpinBox *order = spin(1, "");
 	QToolButton *lock = toggle("Aspect lock", "Keep each slot's locked aspect ratio"),
@@ -645,6 +662,7 @@ class EditorDialog : public QDialog {
 		if (ok) {
 			tabs->setTabText(1, QString("Slot %1").arg(i + 1));
 			fit->setIndex(L->slots[i].fit);
+			shape->setIndex(L->slots[i].shape);
 			aspect->setCurrentIndex(std::max(0, aspect->findData(L->slots[i].aspect)));
 			order->setRange(1, int(L->slots.size()));
 			order->setValue(i + 1);
@@ -769,6 +787,9 @@ public:
 		auto *sf = new QFormLayout(slotBox);
 		sf->setContentsMargins({});
 		sf->addRow("Fit", fit);
+		sf->addRow("Shape", shape);
+		sf->setRowVisible(shape, hasSpectrum());
+		shape->setToolTip("Spectrum mask for this slot: the style's rounded rectangle, a circle or an oval");
 		sf->addRow("Locked aspect", aspect);
 		sf->addRow("Order", order);
 		sf->addRow(del);
@@ -845,6 +866,8 @@ public:
 			edit([this](Layout &L) { L.safeFit = safeFit->isChecked(); }));
 		connect(&fit->group, &QButtonGroup::idClicked, this,
 			editSlot([this](Layout &, Slot &s) { s.fit = fit->index(); }));
+		connect(&shape->group, &QButtonGroup::idClicked, this,
+			editSlot([this](Layout &, Slot &s) { s.shape = shape->index(); }));
 		connect(aspect, &QComboBox::currentIndexChanged, this,
 			editSlot([this](Layout &, Slot &s) { s.aspect = aspect->currentData().toDouble(); }));
 		connect(order, &QSpinBox::valueChanged, this, editSlot([this](Layout &L, Slot &) {
@@ -995,7 +1018,7 @@ protected:
 			QPainter p(this);
 			const View v(rect(), layoutSize(*L));
 			p.fillRect(v.canvas, QColor(30, 30, 36));
-			drawSlots(p, v, computeOnCanvas(*L), -1, false, names);
+			drawSlots(p, v, *L, -1, false, names);
 			drawSafeZone(p, v, *L);
 		}
 	}
@@ -1006,23 +1029,24 @@ protected:
 struct Style {
 	const char *name;
 	double radius, stroke, glow, shadow;
-	uint32_t color; // stroke and glow color, 0xAABBGGRR
+	QRgb color; // default stroke and glow color
 };
-static const Style kStyles[] = {{"None", 0, 0, 0, 0, 0},
-				{"Rounded", 24, 0, 0, 0, 0},
+static const Style kStyles[] = {{"None", 0, 0, 0, 0, 0xFFFFFFFF},
+				{"Rounded", 24, 0, 0, 0, 0xFFFFFFFF},
 				{"Rounded + Border", 24, 4, 0, 0, 0xFFFFFFFF},
-				{"Card", 20, 0, 0, 28, 0},
-				{"Neon", 16, 3, 24, 0, 0xFFFFD000}};
-static const QString kFxPrefix = "Griddy "; // filters Griddy owns, replaced on every apply
-
-static bool hasSpectrum()
-{
-	const char *id;
-	for (size_t i = 0; obs_enum_filter_types(i, &id); i++)
-		if (!strcmp(id, "spectrum_mask_filter"))
-			return true;
-	return false;
-}
+				{"Card", 20, 0, 0, 28, 0xFFFFFFFF},
+				{"Neon", 16, 3, 24, 0, 0xFF00D0FF}};
+// Spectrum Motion presets: pulse, drift, bob (%), sway (degrees), period (s).
+struct Motion {
+	const char *name;
+	double pulse, drift, bob, sway, period;
+};
+static const Motion kMotions[] = {{"None", 0, 0, 0, 0, 1},
+				  {"Float", 0, 0, 3, 0, 4},
+				  {"Pulse", 3, 0, 0, 0, 4},
+				  {"Drift", 0, 3, 0, 0, 12},
+				  {"Sway", 0, 0, 0, 6, 6}};
+static const QString kFxPrefix = "Griddy "; // filters and sources Griddy owns, replaced on every apply
 
 // The layout's style, "None" if unknown, nullptr without Spectrum (filters are then left alone).
 static const Style *styleFor(const Layout &L)
@@ -1035,7 +1059,29 @@ static const Style *styleFor(const Layout &L)
 	return kStyles;
 }
 
-static QJsonArray griddyFilters(obs_source_t *src)
+static qint64 obsColor(const QColor &c) // OBS colors are 0xAABBGGRR
+{
+	return 0xFF000000u | c.blue() << 16 | c.green() << 8 | c.red();
+}
+static QJsonArray stops(const QColor &a, const QColor &b)
+{
+	return {QJsonObject{{"position", 0}, {"color", obsColor(a)}},
+		QJsonObject{{"position", 1}, {"color", obsColor(b)}}};
+}
+// Stroke or glow ("stroke_", "glow_") filled with color a, or a gradient a to b when b is set.
+static QJsonObject fill(QJsonObject s, const QString &key, const QColor &a, const QColor &b)
+{
+	s[key + "fill_color"] = obsColor(a);
+	if (b.isValid()) {
+		s[key + "fill_type"] = 4;
+		s[key + "gradient_stops"] = stops(a, b);
+		s[key + "gradient_angle"] = 45;
+	}
+	return s;
+}
+
+// A source's Griddy state: its Griddy filters, plus its settings when it's a Griddy source.
+static QJsonObject griddyState(obs_source_t *src, bool settings = false)
 {
 	QJsonArray a;
 	obs_source_enum_filters(
@@ -1051,10 +1097,16 @@ static QJsonArray griddyFilters(obs_source_t *src)
 			obs_data_release(d);
 		},
 		&a);
-	return a;
+	QJsonObject o{{"filters", a}};
+	if (settings) {
+		obs_data_t *d = obs_source_get_settings(src);
+		o["settings"] = QJsonDocument::fromJson(obs_data_get_json(d)).object();
+		obs_data_release(d);
+	}
+	return o;
 }
 
-static void setGriddyFilters(obs_source_t *src, const QJsonArray &a)
+static void setGriddyState(obs_source_t *src, const QJsonObject &o)
 {
 	QVector<obs_source_t *> old;
 	obs_source_enum_filters(
@@ -1068,49 +1120,112 @@ static void setGriddyFilters(obs_source_t *src, const QJsonArray &a)
 		obs_source_filter_remove(src, f);
 		obs_source_release(f);
 	}
-	for (const QJsonValue v : a) {
-		obs_data_t *d = obs_data_create_from_json(QJsonDocument(v["settings"].toObject()).toJson().constData());
+	auto data = [](const QJsonValue &v) {
+		return obs_data_create_from_json(QJsonDocument(v.toObject()).toJson().constData());
+	};
+	for (const QJsonValue v : o["filters"].toArray()) {
+		obs_data_t *d = data(v["settings"]);
 		obs_source_t *f = obs_source_create(v["id"].toString().toUtf8().constData(),
 						    v["name"].toString().toUtf8().constData(), d, nullptr);
 		obs_source_filter_add(src, f);
 		obs_source_release(f);
 		obs_data_release(d);
 	}
+	if (o.contains("settings")) {
+		obs_data_t *d = data(o["settings"]);
+		obs_source_reset_settings(src, d);
+		obs_data_release(d);
+	}
 }
 
-// Filters giving a source the style. The visible part is w x h source pixels centered at (cx, cy),
+// Filters giving slot i the layout's look. The visible part is w x h source pixels centered at (cx, cy),
 // shown at k canvas pixels per source pixel. The mask also does the crop, so glows and shadows aren't cut off.
-static QJsonArray styleFilters(const Style &st, double cx, double cy, double w, double h, double k)
+static QJsonArray styleFilters(const Layout &L, const Style &st, int i, double cx, double cy, double w, double h,
+			       double k)
 {
 	auto fx = [](const char *id, const char *name, QJsonObject s) {
 		return QJsonObject{{"id", id}, {"name", kFxPrefix + name}, {"settings", s}};
 	};
-	QJsonArray a{fx("spectrum_mask_filter", "Mask",
-			{{"mask_type", 1}, // shape, alpha
+	const QColor a = L.color.isEmpty() ? QColor(st.color) : QColor(L.color), b(L.color2);
+	QJsonArray v{fx("spectrum_mask_filter", "Mask",
+			{{"mask_type", 1}, // shape, alpha; rectangle, circle or ellipse, uniform corners, no feather
 			 {"mask_effect", 1},
-			 {"shape_type", 1}, // rectangle, uniform corners, no feather
+			 {"shape_type", L.slots[i].shape + 1},
 			 {"shape_feather_type", 1},
 			 {"rectangle_corner_type", 1},
 			 {"shape_center_x", cx},
 			 {"shape_center_y", cy},
 			 {"rectangle_width", w},
 			 {"rectangle_height", h},
-			 {"rectangle_corner_radius", st.radius / k}})};
-	if (st.stroke) // inner, so it follows the rounded edge
-		a += fx("spectrum_stroke_filter", "Stroke",
-			{{"stroke_size", st.stroke / k},
-			 {"stroke_position", 2},
-			 {"ignore_source_border", false},
-			 {"stroke_fill_color", qint64(st.color)}});
+			 {"rectangle_corner_radius", st.radius / k},
+			 {"circle_radius", std::min(w, h) / 2},
+			 {"shape_ellipse_a", w},
+			 {"shape_ellipse_b", h}})};
+	if (st.stroke) // inner, so it follows the shape's edge
+		v += fx("spectrum_stroke_filter", "Stroke",
+			fill({{"stroke_size", st.stroke / k}, {"stroke_position", 2}, {"ignore_source_border", false}},
+			     "stroke_", a, b));
 	if (st.glow)
-		a += fx("spectrum_glow_filter", "Glow",
-			{{"glow_size", st.glow / k}, {"glow_fill_color", qint64(st.color)}});
+		v += fx("spectrum_glow_filter", "Glow", fill({{"glow_size", st.glow / k}}, "glow_", a, b));
 	if (st.shadow)
-		a += fx("spectrum_shadow_filter", "Shadow",
+		v += fx("spectrum_shadow_filter", "Shadow",
 			{{"glow_size", st.shadow / k},
 			 {"glow_offset_distance", st.shadow / 3 / k},
 			 {"glow_intensity", 70}});
-	return a;
+	if (const Motion &m = kMotions[L.motion]; L.motion && has("spectrum_motion_filter")) {
+		const double p = m.period * (1 + 0.17 * i); // slots move out of step
+		v += fx("spectrum_motion_filter", "Motion",
+			{{"mo_pulse", m.pulse},
+			 {"mo_pulse_period", p},
+			 {"mo_drift", m.drift},
+			 {"mo_drift_rotate", m.drift / 2},
+			 {"mo_drift_period", p},
+			 {"mo_bob", m.bob},
+			 {"mo_bob_period", p},
+			 {"mo_sway_turn", m.sway},
+			 {"mo_sway_tilt", m.sway / 2},
+			 {"mo_sway_period", p}});
+	}
+	return v;
+}
+
+// The scene's backdrop, a Spectrum gradient under every item: none (transparent), the layout's colors
+// darkened, or the main source drawn over it (Composite, fill) and blurred.
+static obs_sceneitem_t *backdropItem(obs_scene_t *scene, bool create)
+{
+	const QByteArray name = (kFxPrefix + "Backdrop · " + obs_source_get_name(obs_scene_get_source(scene))).toUtf8();
+	obs_sceneitem_t *it = obs_scene_find_source(scene, name.constData());
+	if (it || !create)
+		return it;
+	obs_source_t *s = obs_get_source_by_name(name.constData());
+	if (!s) { // starts transparent, so undoing its first apply hides it
+		obs_data_t *d = obs_data_create_from_json(R"({"gradient_opacity": 0})");
+		s = obs_source_create("spectrum_gradient_source", name.constData(), d, nullptr);
+		obs_data_release(d);
+	}
+	it = obs_scene_add(scene, s);
+	obs_source_release(s);
+	obs_sceneitem_set_order(it, OBS_ORDER_MOVE_BOTTOM);
+	return it;
+}
+static QJsonObject backdropState(const Layout &L, const QString &main, const QSizeF &canvas)
+{
+	const QColor a = QColor(L.color).isValid() ? QColor(L.color).darker(300) : QColor(0x141826),
+		     b = QColor(L.color2).isValid() ? QColor(L.color2).darker(300) : QColor(0x2a1840);
+	QJsonArray f;
+	if (L.background == 2 && !main.isEmpty() && has("spectrum_composite_filter"))
+		f = {QJsonObject{{"id", "spectrum_composite_filter"},
+				 {"name", kFxPrefix + "Backdrop Source"},
+				 {"settings", QJsonObject{{"cm_layer_source", main}, {"cm_placement", 3}}}},
+		     QJsonObject{{"id", "spectrum_blur_filter"},
+				 {"name", kFxPrefix + "Backdrop Blur"},
+				 {"settings", QJsonObject{{"blur_algorithm", 3}, {"kawase_passes", 60}}}}};
+	return {{"filters", f},
+		{"settings", QJsonObject{{"width", int(canvas.width())},
+					 {"height", int(canvas.height())},
+					 {"gradient_stops", stops(a, b)},
+					 {"gradient_angle", 45},
+					 {"gradient_opacity", L.background ? 100 : 0}}}};
 }
 
 class GriddyDock : public QWidget {
@@ -1121,7 +1236,9 @@ class GriddyDock : public QWidget {
 	QLabel *title = new QLabel, *status = new QLabel;
 	QString titleText, applyText; // full texts; the widgets show them elided
 	Preview *preview = new Preview;
-	QComboBox *safe = safeZoneBox(), *styleBox = new QComboBox;
+	QComboBox *safe = safeZoneBox(), *styleBox = new QComboBox, *bgBox = new QComboBox, *motionBox = new QComboBox;
+	QToolButton *color1 = new QToolButton, *color2 = new QToolButton, *colorReset = new QToolButton;
+	QHBoxLayout *colorRow = new QHBoxLayout;
 	QSlider *gap = nullptr, *margin = nullptr, *pct = nullptr;
 	QToolButton *lock = toggle("Lock", "Aspect lock: keep each source's aspect ratio; the group is centered"),
 		    *mirror = toggle("⇆", "Mirror: flip the layout left/right"),
@@ -1175,9 +1292,21 @@ class GriddyDock : public QWidget {
 			safe->setCurrentIndex(L->safeZone);
 			safeFit->setChecked(L->safeFit);
 			params->setRowVisible(styleBox, hasSpectrum());
+			params->setRowVisible(colorRow, hasSpectrum());
+			params->setRowVisible(bgBox, has("spectrum_gradient_source"));
+			params->setRowVisible(motionBox, has("spectrum_motion_filter"));
 			styleBox->setCurrentText(L->style.isEmpty() ? "None" : L->style);
+			swatch(color1, L->color, "Style");
+			swatch(color2, L->color2, "+ Gradient");
+			bgBox->setCurrentIndex(L->background);
+			motionBox->setCurrentIndex(L->motion);
 		}
 		loading = false;
+	}
+	static void swatch(QToolButton *b, const QString &c, const QString &empty)
+	{
+		b->setText(c.isEmpty() ? empty : QString());
+		b->setStyleSheet(c.isEmpty() ? QString() : QString("QToolButton { background: %1; }").arg(c));
 	}
 	void elide()
 	{
@@ -1248,8 +1377,9 @@ public:
 		adjust->setAutoRaise(true);
 		adjust->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 		// One control height across the dock.
-		for (QWidget *w : std::initializer_list<QWidget *>{canvasBox, search, refresh, safe, styleBox, lock,
-								   mirror, mirrorV, editBtn, rotate, apply})
+		for (QWidget *w : std::initializer_list<QWidget *>{canvasBox, search, refresh, safe, styleBox, bgBox,
+								   motionBox, color1, color2, colorReset, lock, mirror,
+								   mirrorV, editBtn, rotate, apply})
 			w->setFixedHeight(28);
 		refresh->setFixedWidth(28);
 
@@ -1270,8 +1400,27 @@ public:
 		for (const Style &x : kStyles)
 			styleBox->addItem(x.name);
 		styleBox->setToolTip("Spectrum look added to each slot as filters when applying (rounded corners, "
-				     "border, glow, shadow)");
+				     "border, glow, shadow; slot shapes are set in the Layout Editor)");
 		params->addRow("Style", styleBox);
+		color1->setToolTip("Border and glow color (Style uses the style's own)");
+		color2->setToolTip("Second color: borders and glows become a gradient");
+		colorReset->setText("↺");
+		colorReset->setToolTip("Back to the style's colors");
+		for (QToolButton *b : {color1, color2})
+			b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		colorRow->setSpacing(6);
+		colorRow->addWidget(color1);
+		colorRow->addWidget(color2);
+		colorRow->addWidget(colorReset);
+		params->addRow("Colors", colorRow);
+		bgBox->addItems({"None", "Gradient", "Blurred main source"});
+		bgBox->setToolTip("Spectrum backdrop under the scene: a gradient in the layout's colors, or the "
+				  "main slot's source blurred");
+		params->addRow("Background", bgBox);
+		for (const Motion &m : kMotions)
+			motionBox->addItem(m.name);
+		motionBox->setToolTip("Gentle Spectrum Motion on each slot, slightly out of step");
+		params->addRow("Motion", motionBox);
 		auto *settings = new QWidget;
 		settings->setLayout(params);
 
@@ -1379,6 +1528,22 @@ public:
 		connect(styleBox, &QComboBox::currentIndexChanged, this, edit([this](Layout &L) {
 				L.style = styleBox->currentIndex() ? styleBox->currentText() : QString();
 			}));
+		auto pick = [this](QString Layout::*c) {
+			return edit([this, c](Layout &L) {
+				const QColor v = QColorDialog::getColor(
+					QColor(L.*c).isValid() ? QColor(L.*c) : Qt::white, this, "Style color");
+				if (v.isValid())
+					L.*c = v.name();
+			});
+		};
+		connect(color1, &QToolButton::clicked, this, pick(&Layout::color));
+		connect(color2, &QToolButton::clicked, this, pick(&Layout::color2));
+		connect(colorReset, &QToolButton::clicked, this,
+			edit([](Layout &L) { L.color = L.color2 = QString(); }));
+		connect(bgBox, &QComboBox::currentIndexChanged, this,
+			edit([this](Layout &L) { L.background = bgBox->currentIndex(); }));
+		connect(motionBox, &QComboBox::currentIndexChanged, this,
+			edit([this](Layout &L) { L.motion = motionBox->currentIndex(); }));
 		connect(canvasBox, &QComboBox::activated, this, [this](int i) {
 			g_canvasName = canvasNames.value(i);
 			config_set_string(obs_frontend_get_user_config(), "Griddy", "Canvas",
@@ -1527,7 +1692,8 @@ public:
 		obs_data_t *before = obs_scene_save_transform_states(scene, true);
 		const Style *st = styleFor(*L);
 		const QSizeF canvas = canvasSize();
-		QJsonArray fx; // sources whose Griddy filters changed: uuid, before, after
+		QJsonArray fx; // sources whose Griddy state changed: uuid, before, after
+		QString main;  // main slot's source, for a blurred backdrop
 		int n = 0;
 		for (int i = 0; i < pickers.size() && i < rects.size(); i++) {
 			obs_sceneitem_t *it =
@@ -1545,27 +1711,29 @@ public:
 					: fit == FitInside ? OBS_BOUNDS_SCALE_INNER
 							   : OBS_BOUNDS_STRETCH;
 			t.crop_to_bounds = fit == FitCrop;
+			if (!i)
+				main = obs_source_get_name(obs_sceneitem_get_source(it));
 			if (st) {
 				obs_source_t *s = obs_sceneitem_get_source(it);
-				const QJsonArray was = griddyFilters(s);
-				QJsonArray now;
+				const QJsonObject was = griddyState(s);
+				QJsonObject now{{"filters", QJsonArray()}};
 				obs_sceneitem_crop c;
 				obs_sceneitem_get_crop(it, &c);
 				const double cw = double(obs_source_get_base_width(s)) - c.left - c.right,
 					     ch = double(obs_source_get_base_height(s)) - c.top - c.bottom,
 					     bw = rects[i].width(), bh = rects[i].height();
 				// A slot covering the whole canvas is a backdrop and stays unstyled.
-				if (st != kStyles && cw > 0 && ch > 0 &&
+				if ((st != kStyles || L->motion || L->slots[i].shape) && cw > 0 && ch > 0 &&
 				    (bw < canvas.width() - 1 || bh < canvas.height() - 1)) {
 					const double k = fit == FitCrop ? std::max(bw / cw, bh / ch)
 									: std::min(bw / cw, bh / ch);
-					now = styleFilters(*st, c.left + cw / 2, c.top + ch / 2,
-							   fit == FitCrop ? bw / k : cw, fit == FitCrop ? bh / k : ch,
-							   k);
+					now["filters"] = styleFilters(*L, *st, i, c.left + cw / 2, c.top + ch / 2,
+								      fit == FitCrop ? bw / k : cw,
+								      fit == FitCrop ? bh / k : ch, k);
 					t.crop_to_bounds = false; // the mask crops, so glows and shadows show
 				}
 				if (was != now) {
-					setGriddyFilters(s, now);
+					setGriddyState(s, now);
 					fx += QJsonObject{{"uuid", obs_source_get_uuid(s)},
 							  {"before", was},
 							  {"after", now}};
@@ -1574,12 +1742,29 @@ public:
 			obs_sceneitem_set_info2(it, &t);
 			n++;
 		}
+		if (st && has("spectrum_gradient_source"))
+			if (obs_sceneitem_t *bd = backdropItem(scene, L->background)) {
+				obs_source_t *s = obs_sceneitem_get_source(bd);
+				const QJsonObject was = griddyState(s, true), now = backdropState(*L, main, canvas);
+				if (was != now) {
+					setGriddyState(s, now);
+					fx += QJsonObject{{"uuid", obs_source_get_uuid(s)},
+							  {"before", was},
+							  {"after", now}};
+				}
+				obs_transform_info t = {};
+				vec2_set(&t.scale, 1, 1);
+				vec2_set(&t.bounds, canvas.width(), canvas.height());
+				t.alignment = t.bounds_alignment = OBS_ALIGN_LEFT | OBS_ALIGN_TOP;
+				t.bounds_type = OBS_BOUNDS_STRETCH;
+				obs_sceneitem_set_info2(bd, &t);
+			}
 		obs_data_t *after = obs_scene_save_transform_states(scene, true);
-		// Undo data: transforms plus each changed source's Griddy filters.
+		// Undo data: transforms plus each changed source's Griddy state.
 		auto state = [&](obs_data_t *tr, const char *key) {
 			QJsonArray f;
 			for (const QJsonValue v : fx)
-				f += QJsonObject{{"uuid", v["uuid"]}, {"filters", v[key]}};
+				f += QJsonObject{{"uuid", v["uuid"]}, {"state", v[key]}};
 			return QJsonDocument(QJsonObject{{"t", obs_data_get_json(tr)}, {"f", f}}).toJson();
 		};
 		auto load = [](const char *d) {
@@ -1588,7 +1773,7 @@ public:
 			for (const QJsonValue v : o["f"].toArray())
 				if (obs_source_t *s =
 					    obs_get_source_by_uuid(v["uuid"].toString().toUtf8().constData())) {
-					setGriddyFilters(s, v["filters"].toArray());
+					setGriddyState(s, v["state"].toObject());
 					obs_source_release(s);
 				}
 		};
