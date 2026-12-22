@@ -785,8 +785,8 @@ public:
 		lf->addRow("Margin", sliderRow(margin, 0, 800, " px"));
 		lf->addRow("Horizontal", sliderRow(posX, 0, 100, " %"));
 		lf->addRow("Vertical", sliderRow(posY, 0, 100, " %"));
-		posX->setToolTip("Where the layout sits when it leaves free space: 0 = left, 50 = centered, 100 = right");
-		posY->setToolTip("Where the layout sits when it leaves free space: 0 = top, 50 = centered, 100 = bottom");
+		posX->setToolTip("Slide the layout through its free space: 0 = left, 100 = right");
+		posY->setToolTip("Slide the layout through its free space: 0 = top, 100 = bottom");
 		lf->addRow(toggles);
 		lf->addRow("Safe zone", safe);
 		lf->addRow(safeFit);
@@ -1404,8 +1404,8 @@ public:
 		params->addRow("Margin", sliderRow(margin, 0, 800, " px"));
 		params->addRow("Horizontal", sliderRow(posX, 0, 100, " %"));
 		params->addRow("Vertical", sliderRow(posY, 0, 100, " %"));
-		posX->setToolTip("Where the layout sits when it leaves free space: 0 = left, 50 = centered, 100 = right");
-		posY->setToolTip("Where the layout sits when it leaves free space: 0 = top, 50 = centered, 100 = bottom");
+		posX->setToolTip("Slide the layout through its free space: 0 = left, 100 = right");
+		posY->setToolTip("Slide the layout through its free space: 0 = top, 100 = bottom");
 		params->addRow("Main size", pctRow = sliderRow(pct, 5, 95, " %"));
 		auto *safeRow = new QHBoxLayout;
 		safeRow->setSpacing(6);
