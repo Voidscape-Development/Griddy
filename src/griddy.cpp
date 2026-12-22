@@ -189,6 +189,7 @@ private:
 	{
 		Layout b = *L;
 		b.aspectLock = b.mirror = b.mirrorV = b.safeFit = false;
+		b.posX = b.posY = 50;
 		return b;
 	}
 	QRectF content() const
@@ -565,7 +566,7 @@ class EditorDialog : public QDialog {
 	Segmented *mode = new Segmented({"Grid", "Free"}), *orient = new Segmented({"Any", "Landscape", "Portrait"}),
 		  *fit = new Segmented({"Crop to fill", "Fit inside", "Stretch"}),
 		  *shape = new Segmented({"Style", "Circle", "Oval"});
-	QSlider *gap = nullptr, *margin = nullptr;
+	QSlider *gap = nullptr, *margin = nullptr, *posX = nullptr, *posY = nullptr;
 	QSpinBox *order = spin(1, "");
 	QToolButton *lock = toggle("Aspect lock", "Keep each slot's locked aspect ratio"),
 		    *mirror = toggle("Mirror ⇆", "Flip the layout left/right"),
@@ -636,6 +637,8 @@ class EditorDialog : public QDialog {
 			rows->setEnabled(L->grid);
 			gap->setValue(L->gap);
 			margin->setValue(L->margin);
+			posX->setValue(L->posX);
+			posY->setValue(L->posY);
 			lock->setChecked(L->aspectLock);
 			mirror->setChecked(L->mirror);
 			mirrorV->setChecked(L->mirrorV);
@@ -780,6 +783,10 @@ public:
 		lf->addRow("Row heights", rows);
 		lf->addRow("Gap", sliderRow(gap, 0, 400, " px"));
 		lf->addRow("Margin", sliderRow(margin, 0, 800, " px"));
+		lf->addRow("Horizontal", sliderRow(posX, 0, 100, " %"));
+		lf->addRow("Vertical", sliderRow(posY, 0, 100, " %"));
+		posX->setToolTip("Slide the layout through its free space: 0 = left, 100 = right");
+		posY->setToolTip("Slide the layout through its free space: 0 = top, 100 = bottom");
 		lf->addRow(toggles);
 		lf->addRow("Safe zone", safe);
 		lf->addRow(safeFit);
@@ -852,6 +859,8 @@ public:
 		connect(rows, &QLineEdit::textEdited, this, weights);
 		connect(gap, &QSlider::valueChanged, this, edit([this](Layout &L) { L.gap = gap->value(); }));
 		connect(margin, &QSlider::valueChanged, this, edit([this](Layout &L) { L.margin = margin->value(); }));
+		connect(posX, &QSlider::valueChanged, this, edit([this](Layout &L) { L.posX = posX->value(); }));
+		connect(posY, &QSlider::valueChanged, this, edit([this](Layout &L) { L.posY = posY->value(); }));
 		connect(lock, &QToolButton::toggled, this,
 			edit([this](Layout &L) { L.aspectLock = lock->isChecked(); }));
 		connect(mirror, &QToolButton::toggled, this,
@@ -1239,7 +1248,7 @@ class GriddyDock : public QWidget {
 	QComboBox *safe = safeZoneBox(), *styleBox = new QComboBox, *bgBox = new QComboBox, *motionBox = new QComboBox;
 	QToolButton *color1 = new QToolButton, *color2 = new QToolButton, *colorReset = new QToolButton;
 	QHBoxLayout *colorRow = new QHBoxLayout;
-	QSlider *gap = nullptr, *margin = nullptr, *pct = nullptr;
+	QSlider *gap = nullptr, *margin = nullptr, *posX = nullptr, *posY = nullptr, *pct = nullptr;
 	QToolButton *lock = toggle("Lock", "Aspect lock: keep each source's aspect ratio; the group is centered"),
 		    *mirror = toggle("⇆", "Mirror: flip the layout left/right"),
 		    *mirrorV = toggle("⇅", "Mirror: flip the layout top/bottom");
@@ -1284,6 +1293,8 @@ class GriddyDock : public QWidget {
 		if (L) {
 			gap->setValue(L->gap);
 			margin->setValue(L->margin);
+			posX->setValue(L->posX);
+			posY->setValue(L->posY);
 			params->setRowVisible(pctRow, L->mainPct() >= 0);
 			pct->setValue(std::max(5, L->mainPct()));
 			lock->setChecked(L->aspectLock);
@@ -1391,6 +1402,10 @@ public:
 		slotForm->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 		params->addRow("Gap", sliderRow(gap, 0, 400, " px"));
 		params->addRow("Margin", sliderRow(margin, 0, 800, " px"));
+		params->addRow("Horizontal", sliderRow(posX, 0, 100, " %"));
+		params->addRow("Vertical", sliderRow(posY, 0, 100, " %"));
+		posX->setToolTip("Slide the layout through its free space: 0 = left, 100 = right");
+		posY->setToolTip("Slide the layout through its free space: 0 = top, 100 = bottom");
 		params->addRow("Main size", pctRow = sliderRow(pct, 5, 95, " %"));
 		auto *safeRow = new QHBoxLayout;
 		safeRow->setSpacing(6);
@@ -1514,6 +1529,8 @@ public:
 		});
 		connect(gap, &QSlider::valueChanged, this, edit([this](Layout &L) { L.gap = gap->value(); }));
 		connect(margin, &QSlider::valueChanged, this, edit([this](Layout &L) { L.margin = margin->value(); }));
+		connect(posX, &QSlider::valueChanged, this, edit([this](Layout &L) { L.posX = posX->value(); }));
+		connect(posY, &QSlider::valueChanged, this, edit([this](Layout &L) { L.posY = posY->value(); }));
 		connect(pct, &QSlider::valueChanged, this, edit([this](Layout &L) { L.setMainPct(pct->value()); }));
 		connect(lock, &QToolButton::toggled, this,
 			edit([this](Layout &L) { L.aspectLock = lock->isChecked(); }));

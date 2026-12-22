@@ -13,7 +13,7 @@ One-click source layouts for OBS Studio. Podcasts, eSports, and custom grids are
   - **Pick & apply:** with nothing selected, choose a source for each numbered slot and press **Apply to "Scene"**.
   - **Live preview:** the selected layout is drawn with each slot's source name.
   - **Rotate** moves each source to the next slot. This is handy for swapping who's main.
-  - **Lock** (aspect lock) and the **⇆ / ⇅ Mirror** toggles (flip left/right and/or top/bottom) sit next to the layout name; **Adjust** (collapsible) holds the **Gap**, **Margin** and **Main size** sliders and **Safe zone**.
+  - **Lock** (aspect lock) and the **⇆ / ⇅ Mirror** toggles (flip left/right and/or top/bottom) sit next to the layout name; **Adjust** (collapsible) holds the **Gap**, **Margin**, **Horizontal** / **Vertical** (slide the layout through any space it leaves free, e.g. up or down around items already in the scene) and **Main size** sliders and **Safe zone**.
   - **Safe zone:** shade the area covered by TikTok, YouTube Shorts or Instagram Reels buttons and captions (approximate), and optionally **Keep inside** it.
 - **Built-in presets:**
   - *Podcast / panels:* Side by Side, Three Across, Four Across, 2x2 Grid, 2x3 Panel, 3x3 Grid, Pyramid (1 + 2), Interview, Talk Show, Host + 2 Guests, Host + 4 Guests, Co-Hosts + Guest, Debate, 4x4 Grid, Five Across, 2 + 3 Rows (5), 3 + 2 Rows (5), Round Table (6)

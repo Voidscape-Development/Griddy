@@ -27,6 +27,7 @@ struct Layout {
 	QVector<double> cols{1}, rows{1}; // grid column/row weights
 	QVector<Slot> slots;              // slot 0 is the main slot
 	int gap = 10, margin = 0;
+	int posX = 50, posY = 50; // place in leftover space: 0 = left/top, 50 = center, 100 = right/bottom
 	bool aspectLock = true, mirror = false, mirrorV = false; // mirror: left/right, mirrorV: top/bottom
 	int orient = AnyOrient, safeZone = 0;
 	bool safeFit = false;  // keep slots inside the safe zone

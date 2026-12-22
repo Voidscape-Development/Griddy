@@ -105,6 +105,16 @@ QVector<QRectF> Layout::compute(double W, double H) const
 		if (mirrorV)
 			p.moveTop(H - p.bottom());
 	}
+	QRectF b; // slide the group through the space it leaves free
+	for (const auto &p : out)
+		b |= p;
+	auto shift = [](int pos, double before, double after) {
+		return (pos - 50) / 50.0 * std::max(0.0, pos < 50 ? before : after);
+	};
+	const QPointF d(shift(posX, b.left() - margin, W - margin - b.right()),
+			shift(posY, b.top() - margin, H - margin - b.bottom()));
+	for (auto &p : out)
+		p.translate(d);
 	return out;
 }
 
@@ -202,6 +212,8 @@ QJsonObject Layout::toJson() const
 		{"rows", toArray(rows)},
 		{"gap", gap},
 		{"margin", margin},
+		{"posX", posX},
+		{"posY", posY},
 		{"aspectLock", aspectLock},
 		{"mirror", mirror},
 		{"mirrorV", mirrorV},
@@ -228,6 +240,8 @@ Layout Layout::fromJson(const QJsonObject &o)
 	L.rows = toWeights(o["rows"]);
 	L.gap = o["gap"].toInt(10);
 	L.margin = o["margin"].toInt(0);
+	L.posX = qBound(0, o["posX"].toInt(50), 100);
+	L.posY = qBound(0, o["posY"].toInt(50), 100);
 	L.aspectLock = o["aspectLock"].toBool(true);
 	L.mirror = o["mirror"].toBool(false);
 	L.mirrorV = o["mirrorV"].toBool(false);
